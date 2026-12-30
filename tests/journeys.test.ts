@@ -26,3 +26,16 @@ assert.ok(journeyScore(r).total>0);
 assert.ok(journeyScore({...r,hints:[0]}).total<journeyScore(r).total);
 assert.ok(journeyScore({...r,trip:{...r.trip,level:'hard'}}).total>0);
 assert.ok(countryClue('France').includes('Paris'));
+
+import { stopFeedback } from '../src/lib/journeys';
+const twoStopTrip={...t,puzzle:{...t.puzzle,route:['Portugal','Spain','France','Germany'],visibleIndexes:[0,3],decoys:['Spain','France','Belgium','Italy','Brazil','Poland']}};
+assert.deepEqual(blanksFor(twoStopTrip),[1,2]);
+assert.equal(connections(proposedRoute(twoStopTrip,['Spain','France'])).length,3);
+assert.deepEqual(stopFeedback(twoStopTrip,['Spain','France']),['green','green']);
+assert.deepEqual(stopFeedback(twoStopTrip,['Spain','Belgium']),['yellow','yellow']);
+assert.deepEqual(stopFeedback(twoStopTrip,['Brazil','Poland']),['grey','yellow']);
+const failed=submitRound({...initialRound(twoStopTrip),placements:['Spain','Belgium']});
+assert.equal(failed.attempts[0].feedback.length,2);
+assert.equal(submitRound(failed).attempts.length,1);
+assert.equal(submitRound({...failed,placements:['Spain','France']}).status,'won');
+console.log('PASS: exactly two guessed-country results, three links counted only for scoring; duplicate submissions blocked');

@@ -50,13 +50,18 @@ export function legacyTrip(num:number,level:Level):Trip{return {key:'legacy:'+nu
 export function initialRound(trip:Trip):Round{return {trip,placements:blanksFor(trip).map(()=>null),attempts:[],hints:[],status:'playing'}}
 export function proposedRoute(trip:Trip,placements:(string|null)[]):(string|null)[]{const result:(string|null)[]=trip.puzzle.route.slice();blanksFor(trip).forEach((i,j)=>result[i]=placements[j]??null);return result}
 export function connections(route:(string|null)[]){return route.slice(1).map((b,i)=>route[i]&&b?isAdjacent(route[i]!,b):null)}
+/** One result per guessed country, derived from its two neighboring connections. */
+export function stopFeedback(trip:Trip,guesses:(string|null)[]):Attempt['feedback']{
+ const links=connections(proposedRoute(trip,guesses));
+ return blanksFor(trip).map(i=>links[i-1]&&links[i]?'green':links[i-1]||links[i]?'yellow':'grey');
+}
 export function submitRound(round:Round):Round{
  if(round.status!=='playing'||round.placements.some(x=>!x))return round;
+ const previous=round.attempts[round.attempts.length-1];
+ if(previous?.guesses.every((c,i)=>c===round.placements[i]))return round;
  const route=proposedRoute(round.trip,round.placements) as string[];
  const won=isValidRoute(route);
- const links=connections(route);
- // Slot feedback represents adjacent links, not a particular hidden answer.
- const feedback:Attempt['feedback']=blanksFor(round.trip).map(i=>links[i-1]&&links[i]?'green':links[i-1]||links[i]?'yellow':'grey');
+ const feedback=stopFeedback(round.trip,round.placements);
  const attempts=[...round.attempts,{guesses:round.placements as string[],feedback}];
  return {...round,attempts,status:won?'won':attempts.length>=5?'lost':'playing',route};
 }

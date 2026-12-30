@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getCountryCode } from '../data/countries';
+import { getCountryCode, getFlag } from '../data/countries';
 
 interface FlagProps {
   country: string;
@@ -31,7 +31,7 @@ export default function Flag({
   if (!code || errored) {
     return (
       <span
-        aria-label={alt ? country : undefined}
+        role="img" aria-label={alt ? country : 'Country flag'}
         className={
           'inline-flex items-center justify-center bg-slate-700 text-slate-200 ' +
           'text-[10px] font-bold tracking-wider ring-1 ring-white/10 ' +
@@ -40,7 +40,7 @@ export default function Flag({
           rounded
         }
       >
-        {(code ?? country.slice(0, 2)).toUpperCase()}
+        {getFlag(country) || (code ?? country.slice(0, 2)).toUpperCase()}
       </span>
     );
   }
@@ -52,8 +52,9 @@ export default function Flag({
       loading="lazy"
       onError={() => setErrored(true)}
       className={
-        'object-cover ring-1 ring-white/10 shadow-sm ' + size + ' ' + rounded
+        'object-contain ring-1 ring-white/10 shadow-sm ' + size + ' ' + rounded
       }
     />
   );
 }
+
