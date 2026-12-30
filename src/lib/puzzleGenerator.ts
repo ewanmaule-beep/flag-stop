@@ -16,7 +16,7 @@ import type { Puzzle } from '../types';
  */
 
 /** mulberry32: small, fast, deterministic PRNG. */
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -61,7 +61,7 @@ function walk(rand: () => number, start: string, targetLen: number): string[] | 
 }
 
 /** Continent each supported country belongs to. Used for the easy-mode hint. */
-const CONTINENTS: Record<string, string> = {
+export const CONTINENTS: Record<string, string> = {
   // Africa
   Algeria: 'Africa', Angola: 'Africa', Benin: 'Africa', Botswana: 'Africa',
   'Burkina Faso': 'Africa', Burundi: 'Africa', Cameroon: 'Africa',

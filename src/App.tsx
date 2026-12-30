@@ -1,176 +1,89 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { Attempt, Difficulty, Screen } from './types';
-import { getDailyPuzzle, getTodayKey } from './lib/dailyPuzzle';
-import { getArchivePuzzle } from './lib/archive';
-import {
-  loadStats,
-  saveStats,
-  recordResult,
-  type Stats,
-} from './lib/storage';
-import StartScreen from './components/StartScreen';
-import GameScreen from './components/GameScreen';
-import ResultScreen from './components/ResultScreen';
-import ArchiveScreen from './components/ArchiveScreen';
+import { useEffect, useState } from 'react';
+import { COUNTRIES } from './data/countries';
+import { CONTINENTS } from './lib/puzzleGenerator';
+import { getTodayKey } from './lib/dailyPuzzle';
+import { loadStats } from './lib/storage';
+import { shareOrCopy } from './lib/share';
+import { type Level, type Trip, type Round, LEVELS, REGIONS, dailyTrip, legacyTrip, practiceTrip, hash, weekKey, initialRound, blanksFor, proposedRoute, connections, optionsFor, submitRound, readChallenge, challengeUrl, journeyScore, stopBonus, countryClue } from './lib/journeys';
+import { loadJournal, saveJournal, updateJournal, updateDailyStats } from './lib/journal';
+import Flag from './components/Flag';
+import MapView from './components/MapView';
 import PrivacyPolicy from './components/PrivacyPolicy';
+import './v2.css';
 
-export default function App() {
-  const dateKey = useMemo(() => getTodayKey(), []);
-  const dailyPuzzle = useMemo(() => getDailyPuzzle(), []);
-
-  const [stats, setStats] = useState<Stats>(() => loadStats());
-  const [screen, setScreen] = useState<Screen>('start');
-  const [difficulty, setDifficulty] = useState<Difficulty>('medium');
-  const [activeAttempts, setActiveAttempts] = useState<Attempt[]>([]);
-  const [won, setWon] = useState(false);
-  const [playerRoute, setPlayerRoute] = useState<string[] | null>(null);
-  // null = playing the daily puzzle. A number = playing that archive entry.
-  const [archiveNumber, setArchiveNumber] = useState<number | null>(null);
-
-  // The puzzle currently being played: archive entry if one is selected,
-  // otherwise today's daily.
-  const puzzle = useMemo(
-    () =>
-      archiveNumber !== null ? getArchivePuzzle(archiveNumber) : dailyPuzzle,
-    [archiveNumber, dailyPuzzle]
-  );
-
-  // If today is already completed, restore that state on first load.
-  useEffect(() => {
-    const today = stats.history[dateKey];
-    if (today && today.status !== 'playing') {
-      setActiveAttempts(today.attempts);
-      setWon(today.status === 'won');
-      setDifficulty(today.difficulty);
-      setPlayerRoute(today.playerRoute ?? null);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const todayRecord = stats.history[dateKey];
-  const alreadyPlayedToday =
-    todayRecord !== undefined && todayRecord.status !== 'playing';
-  const lastResult: 'won' | 'lost' | null = alreadyPlayedToday
-    ? todayRecord.status === 'won'
-      ? 'won'
-      : 'lost'
-    : null;
-
-  function handleStart() {
-    // Starting today's daily — clear any archive context and reset transient
-    // state so the GameScreen mounts fresh.
-    setArchiveNumber(null);
-    setActiveAttempts([]);
-    setWon(false);
-    setPlayerRoute(null);
-    setScreen('playing');
-  }
-
-  function handleStartArchive(num: number) {
-    setArchiveNumber(num);
-    setActiveAttempts([]);
-    setWon(false);
-    setPlayerRoute(null);
-    setScreen('playing');
-  }
-
-  function handleViewResult() {
-    if (todayRecord && todayRecord.status !== 'playing') {
-      setArchiveNumber(null);
-      setActiveAttempts(todayRecord.attempts);
-      setWon(todayRecord.status === 'won');
-      setDifficulty(todayRecord.difficulty);
-      setPlayerRoute(todayRecord.playerRoute ?? null);
-      setScreen('result');
-    }
-  }
-
-  function handleComplete(
-    didWin: boolean,
-    attempts: Attempt[],
-    fullRoute: string[] | null
-  ) {
-    setActiveAttempts(attempts);
-    setWon(didWin);
-    setPlayerRoute(fullRoute);
-    // Archive plays are practice mode — they must NOT touch streaks or stats.
-    if (archiveNumber === null) {
-      const updated = recordResult(stats, dateKey, didWin, attempts.length, {
-        puzzleId: puzzle.id,
-        difficulty,
-        attempts,
-        status: didWin ? 'won' : 'lost',
-        playerRoute: fullRoute,
-      });
-      setStats(updated);
-      saveStats(updated);
-    }
-    setScreen('result');
-  }
-
-  function exitGame() {
-    // Back arrow during play returns to wherever the player came from.
-    setScreen(archiveNumber !== null ? 'archive' : 'start');
-  }
-
-  function backToStart() {
-    setArchiveNumber(null);
-    setScreen('start');
-  }
-
-  function backToArchive() {
-    setScreen('archive');
-  }
-
-  return (
-    <div className="min-h-screen w-full">
-      {screen === 'start' && (
-        <StartScreen
-          puzzle={dailyPuzzle}
-          difficulty={difficulty}
-          onChangeDifficulty={setDifficulty}
-          onStart={handleStart}
-          alreadyPlayed={alreadyPlayedToday}
-          lastResult={lastResult}
-          onViewResult={handleViewResult}
-          onPrivacy={() => setScreen('privacy')}
-          stats={stats}
-          onOpenArchive={() => setScreen('archive')}
-        />
-      )}
-      {screen === 'archive' && (
-        <ArchiveScreen
-          onPick={handleStartArchive}
-          onBack={() => setScreen('start')}
-        />
-      )}
-      {screen === 'playing' && (
-        <GameScreen
-          puzzle={puzzle}
-          difficulty={difficulty}
-          onExit={exitGame}
-          onComplete={handleComplete}
-        />
-      )}
-      {screen === 'result' && (
-        <ResultScreen
-          puzzle={puzzle}
-          difficulty={difficulty}
-          attempts={activeAttempts}
-          won={won}
-          playerRoute={playerRoute}
-          dateKey={dateKey}
-          stats={stats}
-          isArchive={archiveNumber !== null}
-          archiveNumber={archiveNumber ?? undefined}
-          onBackToStart={
-            archiveNumber !== null ? backToArchive : backToStart
-          }
-        />
-      )}
-      {screen === 'privacy' && (
-        <PrivacyPolicy onBack={() => setScreen('start')} />
-      )}
-    </div>
-  );
+type Page='home'|'game'|'result'|'passport'|'archive'|'privacy';
+const detail:Record<Level,string>={easy:'Extra stop revealed',medium:'8 country choices',hard:'Flags only, 12 choices',expert:'Search the whole world'};
+const icon=(country:string)=><Flag key={country} country={country} size="w-12 h-8" />;
+function displayDate(day:string){return new Date(day+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}
+function randomSeed(){return crypto.getRandomValues(new Uint32Array(1))[0]}
+function midnightCountdown(){const now=new Date();const next=new Date(now);next.setHours(24,0,0,0);const seconds=Math.max(0,Math.floor((+next-+now)/1000));return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':')}
+function Route({route,blanks=[],selected=-1,onSelect,checked,labels=true}:{route:(string|null)[];blanks?:number[];selected?:number;onSelect?:(i:number)=>void;checked?:boolean;labels?:boolean}){
+ const links=connections(route);
+ return <div className="route-track" aria-label="Route">{route.map((c,i)=>{
+ const slot=blanks.indexOf(i);const interactive=slot>=0&&!!onSelect;
+ return <div className="route-stop" key={i}><button type="button" className={'stop '+(interactive?'fillable ':'')+(selected===slot&&interactive?'active ':'')+(!c?'empty':'')} disabled={!interactive} aria-label={interactive?(c?c+', clear stop':'Empty stop '+(slot+1)):(labels?c??'Hidden stop':'Given flag')} onClick={()=>onSelect?.(slot)}>{c?icon(c):<span>?</span>}</button><small>{c?(labels?c:''):i===0?'Departure':'Stop '+i}</small>{i<route.length-1&&<span aria-label={checked?(links[i]?'Valid connection':'No connection'):'Next stop'} className={'connector '+(checked?(links[i]?'good':'bad'):'')}>{checked?(links[i]?'✓':'×'):'›'}</span>}</div>
+ })}</div>
 }
+function RouteMap({countries,collection=false}:{countries:string[];collection?:boolean}){return <div className="map-wrap"><MapView collection={collection} pins={countries.map(country=>({country,status:'green',showLabel:true}))}/></div>}
+function App(){
+ const [today,setToday]=useState(getTodayKey);const [clock,setClock]=useState(midnightCountdown);
+ const [journal,setJournal]=useState(loadJournal);const [stats,setStats]=useState(loadStats);
+ const [level,setLevel]=useState<Level>(journal.preferredLevel);const [region,setRegion]=useState('World');
+ const [initialChallenge]=useState(readChallenge);const [page,setPage]=useState<Page>(initialChallenge?'game':'home');
+ const [round,setRound]=useState<Round|null>(()=>initialChallenge?(journal.rounds[initialChallenge.key]??initialRound(initialChallenge)):null);
+ const [selected,setSelected]=useState(0);const [query,setQuery]=useState('');const [notice,setNotice]=useState('');const [help,setHelp]=useState(false);const [passportRegion,setPassportRegion]=useState('All');
+ useEffect(()=>{const id=window.setInterval(()=>{setToday(getTodayKey());setClock(midnightCountdown())},1000);return()=>clearInterval(id)},[]);
+ useEffect(()=>saveJournal(journal),[journal]);
+ useEffect(()=>{if(initialChallenge){history.replaceState(null,'',location.pathname);if(round?.status!=='playing')setPage('result');}},[]);
+ useEffect(()=>{window.scrollTo(0,0)},[page]);
+ const todayTrip=dailyTrip(today,level);const daily=journal.rounds[todayTrip.key];const historic=stats.history[today];const dailyDone=(daily&&daily.status!=='playing')||historic?.status==='won'||historic?.status==='lost';
+ const yesterday=new Date(today+'T12:00:00');yesterday.setDate(yesterday.getDate()-1);
+ const streak=stats.lastPlayedKey===today||stats.lastPlayedKey===getTodayKey(yesterday)?stats.currentStreak:0;
+ function persist(r:Round){setRound(r);setJournal(j=>updateJournal(j,r));setStats(s=>updateDailyStats(s,r,today))}
+ function go(p:Page){setNotice('');setQuery('');setPage(p)}
+ function start(trip:Trip){
+   let r=journal.rounds[trip.key];
+   if(!r&&trip.day){const legacy=stats.history[trip.day];if(legacy&&legacy.status!=='playing'){const oldTrip=dailyTrip(trip.day,legacy.difficulty,today);r={...initialRound(oldTrip),attempts:legacy.attempts,status:legacy.status,route:legacy.playerRoute??undefined};}}
+   const active=r??initialRound(trip);persist(active);setSelected(Math.max(0,active.placements.findIndex(c=>!c)));go(active.status==='playing'?'game':'result');
+ }
+ function launchPractice(){try{start(practiceTrip(randomSeed(),region,level))}catch(e){setNotice((e as Error).message)}}
+ function chooseLevel(l:Level){setLevel(l);setJournal(j=>({...j,preferredLevel:l}))}
+ function pick(c:string){if(!round||round.status!=='playing')return;const p=round.placements.slice();const previous=p.indexOf(c);if(previous>=0)p[previous]=null;let target=selected>=0&&selected<p.length?selected:p.findIndex(x=>!x);if(target<0)target=0;p[target]=c;const next=p.findIndex((v,i)=>i>target&&!v);setSelected(next>=0?next:p.findIndex(v=>!v));persist({...round,placements:p});setQuery('');setNotice('')}
+ function chooseSlot(i:number){if(!round)return;const p=round.placements.slice();p[i]=null;setSelected(i);persist({...round,placements:p});setNotice('')}
+ function check(){if(!round)return;const next=submitRound(round);persist(next);if(next.status!=='playing')go('result');else {setSelected(-1);setNotice('Check the connections, then change any stop.');}}
+ function hint(){if(!round||round.hints.length>=2)return;const blanks=blanksFor(round.trip);const i=blanks.findIndex((_,j)=>!round.hints.includes(j)&&round.placements[j]!==round.trip.puzzle.route[blanks[j]]);if(i<0){setNotice('Your stops already match one valid route.');return;}persist({...round,hints:[...round.hints,i]});setNotice('Stop '+(blanks[i]+1)+': '+countryClue(round.trip.puzzle.route[blanks[i]]));}
+ async function share(challengeOnly=false){if(!round)return;const url=challengeUrl(round.trip);if(!url){setNotice('This classic puzzle does not have a challenge link.');return;}const lines=round.attempts.map(a=>connections(proposedRoute(round.trip,a.guesses)).map(x=>x?'🟩':'🟥').join('')).join('\n');
+ const message=challengeOnly?'Can you beat my Flag Stop journey?\n'+url:'Flag Stop · '+round.trip.title+' · '+round.trip.level+'\n'+(round.status==='won'?round.attempts.length:'X')+'/5 · '+journeyScore(round).total+' pts'+(round.hints.length?' · '+round.hints.length+' hint(s)':'')+'\n'+lines+'\n'+url;
+ const result=await shareOrCopy(message);setNotice(result==='failed'?'Could not share. Try again.':result==='copied'?'Copied to clipboard.':'Shared.');}
+ const route=round?proposedRoute(round.trip,round.placements):[];
+ const last=round?.attempts[round.attempts.length-1];const checked=!!last&&!!round&&last.guesses.every((c,i)=>c===round.placements[i]);
+ const options=round?optionsFor(round.trip).filter(c=>c.toLowerCase().includes(query.toLowerCase())):[];
+ const stamps=journal.stamps;const unlocked=COUNTRIES.filter(c=>stamps.includes(c.name));const regions=Array.from(new Set(unlocked.map(c=>CONTINENTS[c.name]).filter(Boolean)));
+ const awards=[{icon:'✦',name:'First crossing',desc:'Visit 5 countries',done:stamps.length>=5},{icon:'◎',name:'Explorer',desc:'Visit 20 countries',done:stamps.length>=20},{icon:'✈',name:'Globetrotter',desc:'Visit 3 continents',done:regions.length>=3},{icon:'♜',name:'Frequent flyer',desc:'Win 7 daily puzzles in a row',done:stats.maxStreak>=7}];
+ const currentKeys=Array.from({length:90},(_,i)=>{const d=new Date(today+'T12:00:00');d.setDate(d.getDate()-i-1);return getTodayKey(d)});
+ return <div className="shell"><header className="topbar"><button className="brand" onClick={()=>go('home')}><span className="logo">●<i>╱</i>●</span> FLAG<span>STOP</span></button><nav><button className={page==='archive'?'nav-active':''} onClick={()=>go('archive')}>Archive</button><button className={page==='passport'?'nav-active':''} onClick={()=>go('passport')}>Passport</button><button className="help-button" aria-label="How to play" onClick={()=>setHelp(true)}>?</button></nav></header>
+ <main>
+ {page==='home'&&<>
+ <div className="hero"><div className="hero-copy"><span className="eyebrow">THE DAILY GEOGRAPHY CHALLENGE</span><h1>The world is<br/>your puzzle<span>.</span></h1><p>Connect countries. Find a valid route in five tries. A new journey every day.</p></div><div className="hero-map" aria-hidden="true"><MapView pins={[]} compact/></div></div>
+ <div className="stats-bar"><div><strong>{streak}</strong><span>Day streak</span></div><div><strong>{stats.played?Math.round(stats.wins/stats.played*100):0}%</strong><span>Win rate</span></div><button onClick={()=>go('passport')}><strong>{stamps.length}</strong><span>Countries visited ›</span></button></div>
+ <section className="panel ticket"><div className="section-head"><div><span className="eyebrow">DEPARTURE BOARD</span><h2>Today's journey</h2></div><span className="pill">{displayDate(today)}</span></div><Route route={todayTrip.puzzle.route.map((c,i)=>i===0||i===todayTrip.puzzle.route.length-1?c:null)}/><p className="muted center">Find the {todayTrip.puzzle.route.length-2} missing stops.</p><div className="levels">{LEVELS.map(l=><button key={l} className={level===l?'on':''} disabled={false} onClick={()=>chooseLevel(l)}><strong>{l}</strong><small>{detail[l]}</small></button>)}</div><button className="primary" onClick={()=>start(todayTrip)}>{dailyDone?'View result':daily?'Continue journey':'Start daily journey'} <span>→</span></button>{daily&&<p className="muted center">Today’s journey is locked to {daily.trip.level}. Your selection applies to new journeys.</p>}<div className="countdown">New journey in <strong>{clock}</strong></div></section>
+ <div className="section-head"><h2>More ways to play</h2></div><div className="mode-grid"><section className="panel mode"><span className="mode-icon">◎</span><h3>Free play</h3><p>Unlimited journeys around the world.</p><label className="sr-only" htmlFor="region">Region</label><select id="region" value={region} onChange={e=>setRegion(e.target.value)}>{REGIONS.filter(r=>r!=='Oceania').map(r=><option key={r}>{r}</option>)}</select><button className="secondary" onClick={launchPractice}>Explore →</button></section><section className="panel mode"><span className="mode-icon">⚑</span><h3>Weekly expedition</h3><p>A longer journey, shared by everyone this week.</p><span className="pill">8 stops · week of {displayDate(weekKey())}</span><button className="secondary" onClick={()=>start(practiceTrip(hash('week:'+weekKey()),'World',level,'weekly'))}>Play expedition →</button></section></div>
+ <button className="passport-promo" onClick={()=>go('passport')}><span>✈</span><div><h3>Your passport</h3><p>Collect stamps with every successful journey.</p></div><b>→</b></button>
+ </>}
+ {page==='game'&&round&&<>
+ <div className="section-head"><button className="back" onClick={()=>go('home')}>← Home</button><span className="pill">{round.trip.level} · {5-round.attempts.length} tries left · {journeyScore(round).total} pts</span></div>
+ <h1 className="page-title">{round.trip.title}<span>.</span></h1>
+ <section className="panel ticket"><div className="section-head"><span className="eyebrow">YOUR ITINERARY</span><span className="pill">{round.trip.puzzle.route.length} stops</span></div><Route route={route} blanks={blanksFor(round.trip)} selected={selected} onSelect={chooseSlot} checked={checked} labels={round.trip.level==='easy'||round.trip.level==='expert'}/>{round.hints.map(i=><p key={i} className="clue-text">✦ Stop {blanksFor(round.trip)[i]+1}: {countryClue(round.trip.puzzle.route[blanksFor(round.trip)[i]])}</p>)}{round.trip.level==='easy'&&<p className="muted center">Region: {round.trip.puzzle.region}</p>}{checked&&<p className="connection-note">✓ Valid connection · × Not connected</p>}<div className="toolbar"><button className="secondary" disabled={round.hints.length>=2||checked&&round.status!=='playing'} onClick={hint}>✦ Clue ({2-round.hints.length} left · −15 pts)</button><button className="secondary" onClick={()=>share(true)} disabled={!challengeUrl(round.trip)}>Challenge a friend</button></div></section>
+ <section className="panel"><div className="section-head"><h2>Choose a country</h2><small className="muted">{round.trip.level==='expert'?'All countries':options.length+' options'}</small></div>{round.trip.level==='expert'&&<input className="search" placeholder="Search countries" value={query} onChange={e=>setQuery(e.target.value)}/>}<div className="country-grid">{options.slice(0,round.trip.level==='expert'&&!query?18:200).map(c=><button key={c} className={round.placements.includes(c)?'used':''} aria-label={round.trip.level==='hard'?'Flag choice '+(options.indexOf(c)+1):c} onClick={()=>pick(c)}>{icon(c)}{round.trip.level!=='hard'&&<small>{c}</small>}<span className="point-tag">+{stopBonus(c)*2}</span>{round.placements.includes(c)&&<b>✓</b>}</button>)}</div>{round.trip.level==='expert'&&!query&&<p className="muted center">Search to access every other country.</p>}{!options.length&&<p className="muted">No matching countries.</p>}</section>
+ {round.attempts.length>0&&<section className="panel"><h2>Previous attempts</h2>{round.attempts.map((a,i)=><div className="attempt" key={i}><span>{i+1}</span><div>{connections(proposedRoute(round.trip,a.guesses)).map((link,j)=><span className={link?'valid':'invalid'} key={j}>{link?'✓':'×'}</span>)}</div><small>{connections(proposedRoute(round.trip,a.guesses)).filter(Boolean).length} connected</small></div>)}</section>}
+ <div className="action-tray">{notice&&<p role="status">{notice}</p>}<button className="primary" onClick={check} disabled={round.placements.some(c=>!c)}>Check route <span>→</span></button></div>
+ </>}
+ {page==='result'&&round&&<><div className="section-head"><button className="back" onClick={()=>go('home')}>← Home</button><span className="pill">{round.trip.level}</span></div><div className="result-banner"><span className="result-icon">{round.status==='won'?'✓':'✕'}</span><h1>{round.status==='won'?'Journey complete!':'Missed connection'}</h1><p>{round.status==='won'?'Solved in '+round.attempts.length+' / 5 tries. Your passport is updated.':'Five tries used. Explore a possible route below.'}</p>{round.hints.length>0&&<p>{round.hints.length} hint(s) used</p>}</div><section className="panel"><h2>{round.status==='won'?'Your winning route':'One valid route'}</h2><RouteMap countries={round.status==='won'?(round.route??round.trip.puzzle.route):round.trip.puzzle.route}/><Route route={round.status==='won'?(round.route??round.trip.puzzle.route):round.trip.puzzle.route} checked/></section><section className="panel"><h2>Journey score</h2><div className="score-total">{journeyScore(round).total} <small>points</small></div><div className="score-lines"><span>Connections and country bonuses</span><b>{journeyScore(round).base}</b><span>Efficiency bonus</span><b>+{journeyScore(round).efficiency}</b><span>Clue cost</span><b>−{journeyScore(round).penalty}</b><span>Difficulty multiplier</span><b>×{journeyScore(round).multiplier}</b></div><h2>Journey notes</h2><p>Each of these {round.trip.puzzle.route.length} stops connects to the next via a land border or a curated travel link. {round.trip.puzzle.region==='World'?'': 'Intended region: '+round.trip.puzzle.region+'.'}</p><p className="muted">There may be more than one valid answer. Any valid route wins.</p></section><div className="toolbar"><button className="primary" onClick={()=>share()} disabled={!challengeUrl(round.trip)}>Share score</button><button className="secondary" onClick={()=>share(true)} disabled={!challengeUrl(round.trip)}>Challenge a friend</button></div>{notice&&<p role="status">{notice}</p>}<button className="secondary full" onClick={()=>go('passport')}>Open passport →</button><button className="secondary full" onClick={()=>start(practiceTrip(randomSeed(),'World',level))}>Play another journey →</button></>}
+ {page==='passport'&&<><div className="section-head"><button className="back" onClick={()=>go('home')}>← Home</button><span className="pill">Travel journal</span></div><div className="passport-cover"><span>FLAG STOP</span><h1>PASSPORT</h1><div className="globe-mark">◎</div><strong>{stamps.length} / {COUNTRIES.length}</strong><p>Countries visited</p><div className="progress"><i style={{width:100*stamps.length/COUNTRIES.length+'%'}}/></div></div><section className="panel"><h2>Your world map</h2><RouteMap countries={stamps} collection/><p className="muted">{regions.length} continents explored · Win journeys to collect country stamps.</p></section><section className="panel"><h2>Achievements</h2><div className="award-grid">{awards.map(a=><div key={a.name} className={'award '+(a.done?'earned':'')}><span>{a.icon}</span><strong>{a.name}</strong><small>{a.desc}</small><small>{a.done?'Unlocked':'Locked'}</small></div>)}</div></section><section className="panel"><div className="section-head"><h2>Passport stamps</h2><select aria-label="Filter stamps" value={passportRegion} onChange={e=>setPassportRegion(e.target.value)}>{['All',...REGIONS.filter(r=>r!=='World')].map(r=><option key={r}>{r}</option>)}</select></div><div className="stamp-grid">{COUNTRIES.filter(c=>passportRegion==='All'||CONTINENTS[c.name]===passportRegion).map(c=><div key={c.name} className={'stamp '+(stamps.includes(c.name)?'collected':'')}><span>{stamps.includes(c.name)?icon(c.name):'· · ·'}</span><small>{c.name}</small></div>)}</div></section></>}
+ {page==='archive'&&<><button className="back" onClick={()=>go('home')}>← Home</button><h1 className="page-title">Departure archive<span>.</span></h1><p className="muted">Replay actual daily journeys. Archive practice does not affect your daily streak.</p><section className="panel"><h2>Past 90 days</h2><div className="archive-grid">{currentKeys.map(day=>{const record=journal.rounds['day:'+day]?.status??stats.history[day]?.status;return <button key={day} onClick={()=>start(dailyTrip(day,level,today))}><strong>{displayDate(day)}</strong><small>{record==='won'?'✓ Completed':record==='lost'?'× Played':record==='playing'?'Resume':'Play →'}</small></button>})}</div></section><section className="panel"><h2>Classic puzzles</h2><div className="archive-grid">{Array.from({length:30},(_,i)=><button key={i} onClick={()=>start(legacyTrip(i+1,level))}>Journey {i+1} →</button>)}</div></section></>}
+ {page==='privacy'&&<PrivacyPolicy onBack={()=>go('home')}/>}
+ </main><footer>FLAG STOP <span>·</span> <button onClick={()=>go('privacy')}>Privacy</button></footer>
+ {help&&<div className="modal-backdrop" onClick={()=>setHelp(false)}><section className="panel modal" role="dialog" aria-modal="true" aria-label="How to play" onClick={e=>e.stopPropagation()}><div className="section-head"><h2>How to play</h2><button className="back" onClick={()=>setHelp(false)}>✕ Close</button></div><p>Travel from the first country to the last, filling the missing stops. Select a blank, then a country. Tap a filled stop to clear it.</p><p>After checking a route, <strong className="good-text">✓ green</strong> means those countries share a border or a curated travel link. <strong className="bad-text">× red</strong> means they do not. Any valid route with no repeat countries wins.</p><p>You get five tries and up to two general-knowledge clues. Each connected pair earns 10 points; a fully connected missing country adds its advertised bonus. Solving quickly adds points, while each clue costs 15 before the difficulty multiplier. Only your best attempt counts. Easy reveals an extra stop, Medium provides country names, Hard uses flags only, and Expert lets you search every country.</p><p>Complete the daily challenge to build your streak. Win any journey to earn passport stamps. Progress is saved on this device.</p><button className="primary" onClick={()=>setHelp(false)}>Got it</button></section></div>}
+ </div>
+}
+export default App;
