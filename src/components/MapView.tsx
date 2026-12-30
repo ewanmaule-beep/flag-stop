@@ -25,6 +25,7 @@ interface MapViewProps {
   altPins?: MapPin[];
   /** Render compact map (smaller height) for the in-game view. */
   compact?: boolean;
+  collection?: boolean;
 }
 
 // Must stay in sync with WORLD_MAP_BOUNDS in worldCoordinates.ts and the
@@ -40,7 +41,7 @@ const PIN_COLORS: Record<PinStatus, { fill: string; ring: string }> = {
   grey: { fill: '#475569', ring: 'rgba(71, 85, 105, 0.4)' },
 };
 
-export default function MapView({ pins, altPins, compact = false }: MapViewProps) {
+export default function MapView({ pins, altPins, compact = false, collection = false }: MapViewProps) {
   const width = VIEW_W;
   const height = VIEW_H;
 
@@ -98,7 +99,7 @@ export default function MapView({ pins, altPins, compact = false }: MapViewProps
         preserveAspectRatio="xMidYMid meet"
         className="block w-full h-auto"
         role="img"
-        aria-label="World map with route stops"
+        aria-label={collection ? "World map of countries visited" : "World map with route stops"}
       >
         <defs>
           <pattern
@@ -122,7 +123,7 @@ export default function MapView({ pins, altPins, compact = false }: MapViewProps
             <path
               key={country}
               d={d}
-              fill="rgba(148, 163, 184, 0.10)"
+              fill={collection && pins.some(pin => pin.country === country) ? "rgba(166,239,213,.55)" : "rgba(148, 163, 184, 0.10)"}
               stroke="rgba(148, 163, 184, 0.35)"
               strokeWidth={0.8}
               strokeLinejoin="round"
@@ -136,7 +137,7 @@ export default function MapView({ pins, altPins, compact = false }: MapViewProps
         {altPins && altPins.length >= 2 &&
           renderRoute(altPins, { stroke: '#f59e0b', opacity: 0.7 })}
 
-        {pins.length >= 2 &&
+        {!collection && pins.length >= 2 &&
           renderRoute(pins, { stroke: '#38bdf8', opacity: 0.85 })}
 
         {altPins?.map((pin, i) => {
@@ -162,8 +163,8 @@ export default function MapView({ pins, altPins, compact = false }: MapViewProps
           if (!p) return null;
           const colors = PIN_COLORS[pin.status];
           const showLabel =
-            pin.showLabel ??
-            (pin.status === 'revealed' || pin.status === 'green');
+            !collection && (pin.showLabel ??
+            (pin.status === 'revealed' || pin.status === 'green'));
           return (
             <g key={`pin-${i}-${pin.country}`}>
               <circle cx={p.x} cy={p.y} r={13} fill={colors.ring} />
@@ -195,3 +196,4 @@ export default function MapView({ pins, altPins, compact = false }: MapViewProps
     </div>
   );
 }
+

@@ -92,7 +92,7 @@ export function recordResult(
   };
 
   if (alreadyRecordedToday) {
-    return next;
+    return stats;
   }
 
   next.played = stats.played + 1;
