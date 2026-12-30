@@ -76,12 +76,13 @@ export function journeyScore(round:Round){
   const route=proposedRoute(round.trip,guesses);const links=connections(route);
   const connected=links.filter(Boolean).length*10;
   const bonus=blanksFor(round.trip).reduce((sum,i)=>sum+(links[i-1]&&links[i]&&route[i]?stopBonus(route[i]!)*2:0),0);
-  return connected+bonus;
+  return {connectionPoints:connected,countryBonusPoints:bonus,base:connected+bonus};
  };
- const base=Math.max(0,...round.attempts.map(a=>scoreAttempt(a.guesses)));
+ const best=round.attempts.map(a=>scoreAttempt(a.guesses)).reduce((previous,current)=>current.base>previous.base?current:previous,{connectionPoints:0,countryBonusPoints:0,base:0});
+ const {base,connectionPoints,countryBonusPoints}=best;
  const efficiency=round.status==='won'?Math.max(0,6-round.attempts.length)*10:0;
  const penalty=round.hints.length*15;
- return {base,efficiency,penalty,multiplier,total:Math.max(0,Math.round((base+efficiency-penalty)*multiplier))};
+ return {base,connectionPoints,countryBonusPoints,efficiency,penalty,multiplier,total:Math.max(0,Math.round((base+efficiency-penalty)*multiplier))};
 }
 const CAPITALS:Record<string,string>={
  'United Kingdom':'London',Ireland:'Dublin',France:'Paris',Germany:'Berlin',Spain:'Madrid',Portugal:'Lisbon',Italy:'Rome',Belgium:'Brussels',Netherlands:'Amsterdam',Luxembourg:'Luxembourg',Switzerland:'Bern',Austria:'Vienna',Poland:'Warsaw','Czech Republic':'Prague',Slovakia:'Bratislava',Hungary:'Budapest',Romania:'Bucharest',Bulgaria:'Sofia',Greece:'Athens',Albania:'Tirana',Croatia:'Zagreb',Slovenia:'Ljubljana',Serbia:'Belgrade',Montenegro:'Podgorica','Bosnia and Herzegovina':'Sarajevo','North Macedonia':'Skopje',Denmark:'Copenhagen',Norway:'Oslo',Sweden:'Stockholm',Finland:'Helsinki',Estonia:'Tallinn',Latvia:'Riga',Lithuania:'Vilnius',Ukraine:'Kyiv',Moldova:'Chișinău',Belarus:'Minsk',Russia:'Moscow',Turkey:'Ankara',Morocco:'Rabat',Algeria:'Algiers',Tunisia:'Tunis',Egypt:'Cairo',Nigeria:'Abuja',Kenya:'Nairobi',Ethiopia:'Addis Ababa',Ghana:'Accra',Senegal:'Dakar',Tanzania:'Dodoma',Uganda:'Kampala',Zambia:'Lusaka',Zimbabwe:'Harare',Botswana:'Gaborone',Namibia:'Windhoek',Mozambique:'Maputo',Angola:'Luanda',Canada:'Ottawa','United States':'Washington, D.C.',Mexico:'Mexico City',Brazil:'Brasília',Argentina:'Buenos Aires',Chile:'Santiago',Peru:'Lima',Colombia:'Bogotá',Ecuador:'Quito',Uruguay:'Montevideo',Paraguay:'Asunción',Venezuela:'Caracas',China:'Beijing',India:'New Delhi',Pakistan:'Islamabad',Nepal:'Kathmandu',Bangladesh:'Dhaka',Bhutan:'Thimphu',Japan:'Tokyo',Mongolia:'Ulaanbaatar',Vietnam:'Hanoi',Thailand:'Bangkok',Cambodia:'Phnom Penh',Laos:'Vientiane',Myanmar:'Naypyidaw',Malaysia:'Kuala Lumpur',Singapore:'Singapore',Kazakhstan:'Astana',Uzbekistan:'Tashkent',Kyrgyzstan:'Bishkek',Tajikistan:'Dushanbe',Iran:'Tehran',Iraq:'Baghdad',Jordan:'Amman',Lebanon:'Beirut','Saudi Arabia':'Riyadh',Oman:'Muscat',Qatar:'Doha',Kuwait:'Kuwait City',Australia:'Canberra','New Zealand':'Wellington'

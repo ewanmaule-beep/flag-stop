@@ -1,12 +1,13 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { WORLD_OUTLINES } from '../data/worldOutlines';
-import { MAP_WIDTH, MAP_HEIGHT, fitJourney, type XY } from '../lib/journeyMap';
+import { MAP_WIDTH, MAP_HEIGHT, fitJourney, layoutJourneyLabels, type XY } from '../lib/journeyMap';
 import Flag from './Flag';
 
 const reducedMotion=()=>typeof window!=='undefined'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function line(points:XY[]){return points.map((p,i)=>(i?'L':'M')+p.x.toFixed(2)+','+p.y.toFixed(2)).join(' ')}
 export default function JourneyReplay({countries}:{countries:string[]}){
  const frame=useMemo(()=>fitJourney(countries),[countries]);
+ const labels=useMemo(()=>layoutJourneyLabels(frame.points),[frame]);
  const [step,setStep]=useState(()=>reducedMotion()?countries.length-1:0);
  const [playing,setPlaying]=useState(()=>!reducedMotion());
  const last=Math.max(0,countries.length-1);
@@ -28,16 +29,20 @@ export default function JourneyReplay({countries}:{countries:string[]}){
     <path d={line(frame.points)} fill="none" stroke="#fdfaf0" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" opacity=".9"/>
     <path d={line(frame.points)} fill="none" stroke="#719eaf" strokeWidth="3.5" strokeDasharray="7 10" strokeLinecap="round" strokeLinejoin="round"/>
     {reached.slice(1).map((p,i)=><path key={p.country} className={playing&&p.index===step?'replay-segment':undefined} d={line([reached[i],p])} pathLength={1} stroke="#15967f" strokeWidth="6" fill="none" strokeLinecap="round"/>)}
+    {labels.map(label=>{const p=label.point;const x=Math.max(label.x,Math.min(p.x,label.x+label.width));const y=Math.max(label.y,Math.min(p.y,label.y+label.height));return <path key={p.country} d={`M${p.x},${p.y} L${x},${y}`} fill="none" stroke="#567a8b" strokeWidth="2" strokeLinecap="round" opacity=".85"/>})}
     {frame.points.map(p=><g key={p.country} opacity={p.index<=step?1:.75}>
       <circle cx={p.x} cy={p.y} r={p.index===step?17:13} fill={p.index<=step?'#168874':'#fffdf7'} stroke="#fff" strokeWidth="3"/>
       <text x={p.x} y={p.y+5} textAnchor="middle" fill={p.index<=step?'#fff':'#32556d'} fontSize="15" fontWeight="800">{p.index+1}</text>
     </g>)}
-    {active&&<g className="replay-traveller" style={{transform:`translate(${active.x}px,${active.y}px)`}}>
-      <circle cy="-29" r="18" fill="#fff8df" stroke="#eaad53" strokeWidth="2"/>
-      <text y="-22" textAnchor="middle" fontSize="22" fill="#c47b24">✈</text>
+    {active&&<g className="replay-traveller" style={{transform:`translate(${active.x}px,${active.y}px)`}} aria-hidden="true">
+      <circle r="24" fill="none" stroke="#fffbef" strokeWidth="8"/>
+      <circle r="24" fill="none" stroke="#ed9b36" strokeWidth="5"/>
     </g>}
+    {labels.map(label=><g key={label.point.country} className="map-country-label">
+      <rect x={label.x} y={label.y} width={label.width} height={label.height} rx="9" fill={label.point.index===step?'#fff0c4':'#fffdf7'} stroke={label.point.index===step?'#d78a23':label.point.index<=step?'#79b9a7':'#9cbdc9'} strokeWidth={label.point.index===step?2.5:1.5}/>
+      <text x={label.x+label.width/2} y={label.y+25} textAnchor="middle" fontSize="21" fontWeight="750" fill="#294963">{label.lines.map((name,i)=><tspan key={i} x={label.x+label.width/2} dy={i===0?0:26}>{name}</tspan>)}</text>
+    </g>)}
    </svg>
-   <span className="map-badge">🧭 Journey map</span>
   </div>
   <div className="replay-now"><Flag country={countries[step]} size="flag-art" rounded="rounded-lg"/><div><small>{step===0?'Departure':ended?'Destination':'Stop '+(step+1)} · {step+1} of {countries.length}</small><strong>{countries[step]}</strong></div><div className="replay-controls"><button className="secondary" onClick={toggle} aria-label={ended?'Replay journey':playing?'Pause journey':'Play journey'}>{ended?'↻ Replay':playing?'Ⅱ Pause':'▶ Play'}</button>{!ended&&<button className="secondary skip-journey" onClick={()=>selectStep(last)}>Skip</button>}</div></div>
   <div className="replay-progress" role="progressbar" aria-label="Journey progress" aria-valuenow={step+1} aria-valuemin={1} aria-valuemax={countries.length}><span style={{width:100*(step+1)/countries.length+'%'}}/></div>

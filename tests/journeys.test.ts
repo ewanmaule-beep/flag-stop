@@ -64,3 +64,46 @@ assert.equal(countryFacts('Kazakhstan').capital,'Astana');
 assert.ok(linkFact('United Kingdom','France')?.includes('Channel Tunnel'));
 assert.equal(journeyFacts(['Kenya','Tanzania','Ethiopia']).crossesEquator,true);
 console.log('PASS: 250 zoomed route maps, antimeridian wrapping, approximate distances, capitals and journey facts');
+
+import { layoutJourneyLabels } from '../src/lib/journeyMap';
+const collides=(a:{x:number;y:number;width:number;height:number},b:{x:number;y:number;width:number;height:number})=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y;
+for(const region of ['World','Europe','Africa','Asia','Americas'])for(let seed=1;seed<=50;seed++){
+ const trip=practiceTrip(seed,region,'hard');
+ const frame=fitJourney(trip.puzzle.route),labels=layoutJourneyLabels(frame.points);
+ assert.equal(labels.length,frame.points.length);
+ assert.ok(labels.every(l=>l.x>=0&&l.y>=0&&l.x+l.width<=MAP_WIDTH&&l.y+l.height<=MAP_HEIGHT));
+ for(const l of labels)assert.equal(l.lines.join(' '),l.point.country);
+ for(let i=0;i<labels.length;i++)for(let j=i+1;j<labels.length;j++)assert.ok(!collides(labels[i],labels[j]));
+}
+for(let seed=1;seed<=40;seed++){const trip=practiceTrip(seed,'World','hard','weekly');const labels=layoutJourneyLabels(fitJourney(trip.puzzle.route).points);assert.equal(labels.length,8);for(let i=0;i<labels.length;i++)for(let j=i+1;j<labels.length;j++)assert.ok(!collides(labels[i],labels[j]));}
+console.log('PASS: 290 map label layouts, including long country names and 8-stop weekly journeys');
+assert.equal(journeyScore(r).base,journeyScore(r).connectionPoints+journeyScore(r).countryBonusPoints);
+
+import { createTravelTrivia } from '../src/lib/travelTrivia';
+const kinds=new Set<string>();
+for(const region of ['World','Europe','Africa','Asia','Americas'])for(let seed=1;seed<=50;seed++){
+ const trip=practiceTrip(seed,region,'medium');
+ const quiz=createTravelTrivia(trip.puzzle.route);
+ assert.ok(quiz);
+ assert.ok(quiz.options.includes(quiz.correct));
+ assert.equal(new Set(quiz.options).size,quiz.options.length);
+ assert.ok(quiz.options.length>=2&&quiz.options.length<=4);
+ kinds.add(quiz.kind);
+}
+assert.deepEqual([...kinds].sort(),['capital','geography','landmark','language']);
+console.log('PASS: 250 varied trivia questions, correct answers included and unique options');
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import JourneyReplay from '../src/components/JourneyReplay';
+import JourneyPostcards from '../src/components/JourneyPostcards';
+const example=['Portugal','Spain','France','Germany'];
+const replayHtml=renderToStaticMarkup(createElement(JourneyReplay,{countries:example}));
+assert.ok(replayHtml.includes('map-country-label'));
+assert.ok(example.every(c=>replayHtml.includes(c)));
+assert.ok(!replayHtml.includes('✈'));
+const triviaHtml=renderToStaticMarkup(createElement(JourneyPostcards,{countries:example}));
+assert.ok(triviaHtml.includes('Skip to travel facts'));
+assert.ok(!triviaHtml.includes('class="postcard"'));
+assert.ok(!triviaHtml.includes('class="journey-metrics"'));
+assert.ok(!triviaHtml.includes('class="journey-insight"'));
+console.log('PASS: rendered map names, no plane icon, and travel facts hidden until quiz completion or skip');

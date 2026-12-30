@@ -59,3 +59,52 @@ export const LINK_FACTS:Record<string,string>={
  'Malaysia|Singapore':'The Johor–Singapore Causeway connects Malaysia and Singapore.'
 };
 export function linkFact(a:string,b:string){return LINK_FACTS[[a,b].sort().join('|')]}
+
+export type MapLabel={point:ProjectedStop;lines:string[];x:number;y:number;width:number;height:number};
+type Rect={x:number;y:number;width:number;height:number};
+function overlaps(a:Rect,b:Rect,padding=3){
+ return a.x<b.x+b.width+padding&&a.x+a.width+padding>b.x&&a.y<b.y+b.height+padding&&a.y+a.height+padding>b.y;
+}
+const lineWidth=(s:string)=>Array.from(s).reduce((sum,c)=>sum+(' ilI.,'.includes(c)?6:'MWmw'.includes(c)?18:12),0);
+function wrapLabel(name:string){
+ const lines:string[]=[];let line='';
+ for(const word of name.split(' ')){const next=line?line+' '+word:word;if(line&&lineWidth(next)>164){lines.push(line);line=word}else line=next}
+ if(line)lines.push(line);
+ return lines;
+}
+/** Put all route-country labels in the fitted view, avoiding both pins and other labels.
+ * Fixed SVG screen-space measurements keep type size consistent when the map zoom changes.
+ */
+export function layoutJourneyLabels(points:ProjectedStop[]):MapLabel[]{
+ const pins=points.map(p=>({x:p.x-26,y:p.y-26,width:52,height:52}));
+ const placed:MapLabel[]=[];
+ const items=points.map(point=>{const lines=wrapLabel(point.country);return {point,lines,width:Math.max(64,...lines.map(lineWidth))+16,height:lines.length*26+10}});
+ // Most constrained (largest names, close to another marker) first.
+ const crowd=(p:ProjectedStop)=>points.reduce((n,q)=>n+(q!==p&&Math.hypot(q.x-p.x,q.y-p.y)<100?1:0),0);
+ items.sort((a,b)=>(crowd(b.point)-crowd(a.point))*1000+(b.width*b.height-a.width*a.height));
+ for(const item of items){
+  const {point,width,height}=item;
+  const candidates:Rect[]=[];
+  const add=(x:number,y:number)=>{candidates.push({x:Math.max(5,Math.min(MAP_WIDTH-width-5,x)),y:Math.max(5,Math.min(MAP_HEIGHT-height-5,y)),width,height})};
+  // Try positions around each marker, preferring a nearby label.
+  for(const gap of [8,22,40,62,90,125,155]){
+   const r=26+gap;
+   add(point.x-width/2,point.y-r-height);add(point.x+r,point.y-height/2);
+   add(point.x-width/2,point.y+r);add(point.x-r-width,point.y-height/2);
+   add(point.x+r,point.y-r-height);add(point.x-r-width,point.y-r-height);
+   add(point.x+r,point.y+r);add(point.x-r-width,point.y+r);
+  }
+  // A coarse screen-space grid provides a safe fallback for tightly packed journeys.
+  for(let y=5;y<=MAP_HEIGHT-height-5;y+=18)for(let x=5;x<=MAP_WIDTH-width-5;x+=18)add(x,y);
+  const obstacles=[...pins,...placed];
+  let best=candidates[0],bestCost=Infinity;
+  for(const rect of candidates){
+   const collisions=obstacles.filter(o=>overlaps(rect,o)).length;
+   const dx=Math.max(rect.x-point.x,0,point.x-rect.x-width),dy=Math.max(rect.y-point.y,0,point.y-rect.y-height);
+   const cost=collisions*100000+Math.hypot(dx,dy)+Math.hypot(rect.x+width/2-point.x,rect.y+height/2-point.y)*.12;
+   if(cost<bestCost){bestCost=cost;best=rect}
+  }
+  placed.push({...item,...best});
+ }
+ return placed.sort((a,b)=>a.point.index-b.point.index);
+}
