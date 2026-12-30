@@ -39,3 +39,28 @@ assert.equal(failed.attempts[0].feedback.length,2);
 assert.equal(submitRound(failed).attempts.length,1);
 assert.equal(submitRound({...failed,placements:['Spain','France']}).status,'won');
 console.log('PASS: exactly two guessed-country results, three links counted only for scoring; duplicate submissions blocked');
+
+import { fitJourney, MAP_WIDTH, MAP_HEIGHT, distanceKm, journeyFacts, countryFacts, linkFact } from '../src/lib/journeyMap';
+const close=fitJourney(['Portugal','Spain','France','Germany']);
+assert.ok(close.scale>2,'regional routes should be significantly zoomed in');
+assert.equal(close.points.length,4);
+const dateline=fitJourney(['Fiji','Samoa','Tonga']);
+assert.ok(dateline.width<250,'Pacific map must not wrap across the whole world');
+for(const region of ['World','Europe','Africa','Asia','Americas']) for(let seed=1;seed<=50;seed++){
+ const trip=practiceTrip(seed,region,'medium');
+ const fitted=fitJourney(trip.puzzle.route);
+ assert.equal(fitted.points.length,trip.puzzle.route.length);
+ assert.ok(fitted.points.every(p=>p.x>=0&&p.x<=MAP_WIDTH&&p.y>=0&&p.y<=MAP_HEIGHT));
+ const info=journeyFacts(trip.puzzle.route);
+ assert.equal(info.legs.length,trip.puzzle.route.length-1);
+ assert.ok(info.km!==null&&info.km>0);
+ assert.ok(info.longest&&info.longest.km<=info.km);
+ assert.ok(trip.puzzle.route.every(c=>countryFacts(c).region));
+}
+assert.equal(distanceKm('France','France'),0);
+assert.ok(Math.abs(distanceKm('France','Spain')!-distanceKm('Spain','France')!)<.00001);
+assert.equal(countryFacts('France').capital,'Paris');
+assert.equal(countryFacts('Kazakhstan').capital,'Astana');
+assert.ok(linkFact('United Kingdom','France')?.includes('Channel Tunnel'));
+assert.equal(journeyFacts(['Kenya','Tanzania','Ethiopia']).crossesEquator,true);
+console.log('PASS: 250 zoomed route maps, antimeridian wrapping, approximate distances, capitals and journey facts');
